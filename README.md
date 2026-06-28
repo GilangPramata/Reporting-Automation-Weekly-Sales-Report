@@ -1,4 +1,4 @@
-# Portfolio 4 — Reporting Automation
+# Reporting Automation Weekly Sales Report
 
 Replaces a manual weekly sales-reporting routine (export → copy-paste → refresh pivots →
 reformat) with a **single-command pipeline** that imports a fresh extract, transforms it, and
