@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Weekly Sales Report · Auto-Refresh Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#f3f5f8; --card:#ffffff; --line:#e3e8ef; --text:#101828; --muted:#667085; --soft:#475467;
+    --blue:#2563eb; --green:#15a36b; --amber:#e08a1e; --red:#e0443b; --slate:#334155; --teal:#0e9aa7;
+    --shadow:0 1px 2px rgba(16,24,40,.05),0 6px 18px rgba(16,24,40,.06);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'IBM Plex Sans',sans-serif;background:var(--bg);color:var(--text);line-height:1.45;-webkit-font-smoothing:antialiased}
+  .mono{font-family:'IBM Plex Mono',monospace}
+  .num{font-family:'IBM Plex Sans';font-feature-settings:"tnum" 1;letter-spacing:-.01em}
+
+  header{padding:18px 30px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;
+         background:var(--card);border-bottom:1px solid var(--line)}
+  .brand{display:flex;align-items:center;gap:13px}
+  .mark{width:40px;height:40px;border-radius:10px;background:var(--slate);color:#fff;display:grid;place-items:center;font-weight:700;font-size:17px}
+  .brand h1{font-size:17px;font-weight:700}
+  .brand p{font-size:11.5px;color:var(--muted);margin-top:1px}
+  .refresh{display:flex;align-items:center;gap:9px;background:#eafaf2;border:1px solid #bfe9d4;color:#0e7a4f;
+           padding:8px 14px;border-radius:10px;font-size:12px}
+  .pulse{width:8px;height:8px;border-radius:50%;background:#15a36b;box-shadow:0 0 0 0 rgba(21,163,107,.5);animation:p 2.2s infinite}
+  @keyframes p{0%{box-shadow:0 0 0 0 rgba(21,163,107,.5)}70%{box-shadow:0 0 0 7px rgba(21,163,107,0)}100%{box-shadow:0 0 0 0 rgba(21,163,107,0)}}
+
+  main{max-width:1300px;margin:0 auto;padding:22px 30px 56px}
+  .grid{display:grid;gap:16px}
+  .kpis{grid-template-columns:repeat(4,1fr);margin-bottom:4px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:17px 19px;box-shadow:var(--shadow)}
+  .kpi .lab{font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-weight:500}
+  .kpi .val{font-size:28px;font-weight:700;margin-top:8px}
+  .kpi .delta{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;margin-top:6px;padding:2px 8px;border-radius:20px}
+  .up{color:#0e7a4f;background:#e7f7ef} .down{color:#b42318;background:#fdeceb} .flat{color:#667085;background:#f0f2f5}
+  .kpi .ctx{font-size:11px;color:var(--muted);margin-top:6px}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;box-shadow:var(--shadow)}
+  .card h3{font-size:14.5px;font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .card h3 .hint{font-size:11px;color:var(--muted);font-weight:400}
+  .chartbox{position:relative;margin-top:14px}
+  .row-2{grid-template-columns:1fr 1fr}
+  .row-main{grid-template-columns:1fr}
+
+  table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+  th{text-align:left;font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:600;padding:8px;border-bottom:1px solid var(--line)}
+  td{padding:9px 8px;border-bottom:1px solid #f1f3f6}
+  td.r{text-align:right;font-variant-numeric:tabular-nums}
+  tr:last-child td{border-bottom:0}
+  .badge{font-size:11px;font-weight:600;padding:2px 9px;border-radius:20px}
+  .b-reorder{color:#b42318;background:#fdeceb} .b-low{color:#b9760f;background:#fdf3e3} .b-ok{color:#0e7a4f;background:#e7f7ef}
+
+  .pipeline{background:var(--slate);color:#cdd6e4;border-radius:14px;padding:18px 22px;font-size:12.5px}
+  .pipeline .steps{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:10px}
+  .step{background:#1e293b;border:1px solid #344155;border-radius:9px;padding:8px 13px;color:#e2e8f0;font-weight:500;font-size:12px}
+  .arrow{color:#64748b;font-weight:700}
+  .pipeline b{color:#fff}
+
+  .foot{text-align:center;color:var(--muted);font-size:12px;margin-top:26px}
+  @media(max-width:1000px){.kpis{grid-template-columns:repeat(2,1fr)}.row-2{grid-template-columns:1fr}}
+  @media(max-width:560px){.kpis{grid-template-columns:1fr}header{padding:14px 16px}main{padding:16px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="mark">⟳</div>
+    <div><h1>Weekly Sales Report</h1><p id="weekline"></p></div>
+  </div>
+  <div class="refresh"><span class="pulse"></span><span>Auto-refreshed <b class="mono" id="refreshed"></b></span></div>
+</header>
+
+<main>
+  <div class="grid kpis" id="kpis"></div>
+
+  <div class="grid row-main">
+    <div class="card"><h3>Weekly Sales &amp; Profit <span class="hint">last 26 weeks</span></h3>
+      <div class="chartbox" style="height:280px"><canvas id="trend"></canvas></div>
+    </div>
+  </div>
+
+  <div class="grid row-2">
+    <div class="card"><h3>Sales by Region <span class="hint" id="weekTag"></span></h3>
+      <div class="chartbox" style="height:240px"><canvas id="region"></canvas></div></div>
+    <div class="card"><h3>Sales by Category <span class="hint" id="weekTag2"></span></h3>
+      <div class="chartbox" style="height:240px"><canvas id="category"></canvas></div></div>
+  </div>
+
+  <div class="grid row-main">
+    <div class="card"><h3>Inventory — Reorder Alerts <span class="hint" id="alertHint"></span></h3>
+      <div style="overflow-x:auto"><table id="invTable"><thead><tr>
+        <th>Sub-Category</th><th class="r">Weekly Velocity</th><th class="r">Stock on Hand*</th>
+        <th class="r">Weeks Cover</th><th>Status</th></tr></thead><tbody></tbody></table></div>
+      <p style="font-size:11px;color:var(--muted);margin-top:10px">*Stock on hand is simulated; weekly velocity is computed from real sales. Status: REORDER &lt;1.5 weeks · LOW &lt;3 weeks · OK otherwise.</p>
+    </div>
+  </div>
+
+  <div class="grid row-main">
+    <div class="pipeline">
+      <b>This report is generated by a one-command pipeline.</b> No copy-paste — point it at a fresh weekly extract and every KPI, chart, and table below updates.
+      <div class="steps">
+        <span class="step">1 · Import CSV / SQL</span><span class="arrow">→</span>
+        <span class="step">2 · Transform &amp; clean</span><span class="arrow">→</span>
+        <span class="step">3 · Aggregate KPIs &amp; inventory</span><span class="arrow">→</span>
+        <span class="step">4 · Refresh Excel + dashboard</span>
+      </div>
+    </div>
+  </div>
+
+  <p class="foot" id="foot"></p>
+</main>
+
+<script>
+const R = {"meta": {"refreshed_at": "2026-06-28 14:36", "asof": "2018-12-30", "current_week": "2018-12-24", "prior_week": "2018-12-17", "weeks_in_data": 209, "date_min": "2015-01-03", "date_max": "2018-12-30"}, "kpi": {"sales": {"value": 15210.87, "delta": -21.8}, "profit": {"value": 2955.64, "delta": -0.8}, "orders": {"value": 46, "delta": -8.0}, "units": {"value": 287, "delta": -19.4}}, "ytd": {"sales": 733215.05, "profit": 93439.34, "orders": 1687, "units": 12476}, "weekly": [{"week": "2018-07-02", "sales": 11590, "profit": 2070, "orders": 29, "units": 223}, {"week": "2018-07-09", "sales": 9999, "profit": 898, "orders": 21, "units": 188}, {"week": "2018-07-16", "sales": 11141, "profit": 877, "orders": 25, "units": 203}, {"week": "2018-07-23", "sales": 9814, "profit": 2451, "orders": 25, "units": 161}, {"week": "2018-07-30", "sales": 5222, "profit": 604, "orders": 26, "units": 134}, {"week": "2018-08-06", "sales": 11129, "profit": 2772, "orders": 20, "units": 199}, {"week": "2018-08-13", "sales": 22223, "profit": 1442, "orders": 27, "units": 233}, {"week": "2018-08-20", "sales": 15597, "profit": 2752, "orders": 25, "units": 189}, {"week": "2018-08-27", "sales": 21649, "profit": 4963, "orders": 42, "units": 338}, {"week": "2018-09-03", "sales": 17672, "profit": 991, "orders": 62, "units": 408}, {"week": "2018-09-10", "sales": 21080, "profit": 2351, "orders": 52, "units": 400}, {"week": "2018-09-17", "sales": 26104, "profit": 2963, "orders": 52, "units": 414}, {"week": "2018-09-24", "sales": 12393, "profit": 1745, "orders": 41, "units": 285}, {"week": "2018-10-01", "sales": 21854, "profit": 2912, "orders": 39, "units": 348}, {"week": "2018-10-08", "sales": 16520, "profit": 2684, "orders": 30, "units": 223}, {"week": "2018-10-15", "sales": 13271, "profit": -1697, "orders": 40, "units": 233}, {"week": "2018-10-22", "sales": 21535, "profit": 4794, "orders": 28, "units": 220}, {"week": "2018-10-29", "sales": 29017, "profit": -1440, "orders": 48, "units": 383}, {"week": "2018-11-05", "sales": 20016, "profit": 2745, "orders": 58, "units": 384}, {"week": "2018-11-12", "sales": 30858, "profit": 6338, "orders": 69, "units": 465}, {"week": "2018-11-19", "sales": 22436, "profit": 291, "orders": 64, "units": 455}, {"week": "2018-11-26", "sales": 35999, "profit": 3052, "orders": 62, "units": 563}, {"week": "2018-12-03", "sales": 21537, "profit": 664, "orders": 58, "units": 480}, {"week": "2018-12-10", "sales": 12342, "profit": 1171, "orders": 40, "units": 299}, {"week": "2018-12-17", "sales": 19457, "profit": 2980, "orders": 50, "units": 356}, {"week": "2018-12-24", "sales": 15211, "profit": 2956, "orders": 46, "units": 287}], "by_region": [{"name": "West", "sales": 7395, "profit": 1484}, {"name": "South", "sales": 3953, "profit": 1240}, {"name": "East", "sales": 1948, "profit": 119}, {"name": "Central", "sales": 1915, "profit": 113}], "by_category": [{"name": "Office Supplies", "sales": 5446, "profit": 971}, {"name": "Furniture", "sales": 5431, "profit": 671}, {"name": "Technology", "sales": 4334, "profit": 1313}], "inventory": [{"sub_category": "Bookcases", "weekly_velocity": 7.1, "stock_on_hand": 10, "weeks_cover": 1.4, "status": "REORDER"}, {"sub_category": "Fasteners", "weekly_velocity": 7.7, "stock_on_hand": 13, "weeks_cover": 1.7, "status": "LOW"}, {"sub_category": "Supplies", "weekly_velocity": 3.9, "stock_on_hand": 8, "weeks_cover": 2.1, "status": "LOW"}, {"sub_category": "Labels", "weekly_velocity": 11.4, "stock_on_hand": 33, "weeks_cover": 2.9, "status": "LOW"}, {"sub_category": "Appliances", "weekly_velocity": 18.0, "stock_on_hand": 57, "weeks_cover": 3.2, "status": "OK"}, {"sub_category": "Furnishings", "weekly_velocity": 34.5, "stock_on_hand": 112, "weeks_cover": 3.2, "status": "OK"}, {"sub_category": "Storage", "weekly_velocity": 30.8, "stock_on_hand": 99, "weeks_cover": 3.2, "status": "OK"}, {"sub_category": "Tables", "weekly_velocity": 15.6, "stock_on_hand": 59, "weeks_cover": 3.8, "status": "OK"}, {"sub_category": "Paper", "weekly_velocity": 48.7, "stock_on_hand": 205, "weeks_cover": 4.2, "status": "OK"}, {"sub_category": "Binders", "weekly_velocity": 59.1, "stock_on_hand": 265, "weeks_cover": 4.5, "status": "OK"}, {"sub_category": "Copiers", "weekly_velocity": 2.1, "stock_on_hand": 10, "weeks_cover": 4.8, "status": "OK"}, {"sub_category": "Accessories", "weekly_velocity": 31.2, "stock_on_hand": 152, "weeks_cover": 4.9, "status": "OK"}, {"sub_category": "Envelopes", "weekly_velocity": 7.0, "stock_on_hand": 35, "weeks_cover": 5.0, "status": "OK"}, {"sub_category": "Phones", "weekly_velocity": 30.4, "stock_on_hand": 155, "weeks_cover": 5.1, "status": "OK"}, {"sub_category": "Art", "weekly_velocity": 31.0, "stock_on_hand": 164, "weeks_cover": 5.3, "status": "OK"}, {"sub_category": "Machines", "weekly_velocity": 2.8, "stock_on_hand": 16, "weeks_cover": 5.7, "status": "OK"}, {"sub_category": "Chairs", "weekly_velocity": 21.2, "stock_on_hand": 125, "weeks_cover": 5.9, "status": "OK"}], "alerts": 4};
+const usd=v=>'$'+Math.round(v).toLocaleString('en-US');
+const usdK=v=>'$'+(Math.abs(v)>=1000?(v/1000).toFixed(0)+'K':v.toFixed(0));
+const C={blue:'#2563eb',green:'#15a36b',amber:'#e08a1e',red:'#e0443b',slate:'#334155',teal:'#0e9aa7',grid:'#eef1f6'};
+Chart.defaults.font.family="IBM Plex Sans"; Chart.defaults.color="#667085"; Chart.defaults.font.size=11.5;
+
+document.getElementById('refreshed').textContent = R.meta.refreshed_at;
+document.getElementById('weekline').textContent = `Week of ${R.meta.current_week} · vs prior week ${R.meta.prior_week||'—'}`;
+document.getElementById('weekTag').textContent = `week of ${R.meta.current_week}`;
+document.getElementById('weekTag2').textContent = `week of ${R.meta.current_week}`;
+document.getElementById('foot').textContent =
+  `Data range ${R.meta.date_min} → ${R.meta.date_max} · ${R.meta.weeks_in_data} weeks · YTD sales ${usd(R.ytd.sales)} · Portfolio 4 — Reporting Automation`;
+
+// KPIs
+function deltaBadge(d){
+  if(d===null||d===undefined) return `<span class="delta flat">—</span>`;
+  const cls=d>0?'up':(d<0?'down':'flat'); const arr=d>0?'▲':(d<0?'▼':'■');
+  return `<span class="delta ${cls}">${arr} ${Math.abs(d)}% WoW</span>`;
+}
+const defs=[
+ {k:'sales',lab:'Sales',fmt:usd,ctx:'this week'},
+ {k:'profit',lab:'Profit',fmt:usd,ctx:'this week'},
+ {k:'orders',lab:'Orders',fmt:v=>v.toLocaleString(),ctx:'unique orders'},
+ {k:'units',lab:'Units (Inventory out)',fmt:v=>v.toLocaleString(),ctx:'units shipped'},
+];
+document.getElementById('kpis').innerHTML=defs.map(d=>{
+  const o=R.kpi[d.k];
+  return `<div class="kpi"><div class="lab">${d.lab}</div><div class="val num">${d.fmt(o.value)}</div>
+    ${deltaBadge(o.delta)}<div class="ctx">${d.ctx}</div></div>`;}).join('');
+
+// Trend
+new Chart(document.getElementById('trend'),{
+  data:{labels:R.weekly.map(w=>w.week),datasets:[
+    {type:'bar',label:'Sales',data:R.weekly.map(w=>w.sales),backgroundColor:'#2563eb',borderRadius:5,yAxisID:'y'},
+    {type:'line',label:'Profit',data:R.weekly.map(w=>w.profit),borderColor:'#15a36b',backgroundColor:'rgba(21,163,107,.1)',fill:true,tension:.35,pointRadius:0,borderWidth:2,yAxisID:'y'}]},
+  options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+    plugins:{legend:{position:'top',labels:{usePointStyle:true,boxWidth:8}},
+      tooltip:{callbacks:{label:c=>c.dataset.label+': '+usd(c.parsed.y)}}},
+    scales:{y:{ticks:{callback:usdK},grid:{color:C.grid}},x:{grid:{display:false},ticks:{maxRotation:0,autoSkip:true,maxTicksLimit:9,font:{size:10}}}}}});
+
+// Region & Category
+function bar(id,rows,color){
+  new Chart(document.getElementById(id),{type:'bar',
+    data:{labels:rows.map(r=>r.name),datasets:[{data:rows.map(r=>r.sales),
+      backgroundColor:color,borderRadius:6}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},
+      tooltip:{callbacks:{label:c=>{const r=rows[c.dataIndex];return [`Sales: ${usd(r.sales)}`,`Profit: ${usd(r.profit)}`];}}}},
+      scales:{y:{ticks:{callback:usdK},grid:{color:C.grid}},x:{grid:{display:false}}}}});
+}
+bar('region',R.by_region,'#2563eb');
+bar('category',R.by_category,'#0e9aa7');
+
+// Inventory table
+(function(){
+  const tb=document.querySelector('#invTable tbody');
+  const cls={'REORDER':'b-reorder','LOW':'b-low','OK':'b-ok'};
+  R.inventory.forEach(r=>{
+    tb.innerHTML+=`<tr><td>${r.sub_category}</td><td class="r">${r.weekly_velocity}</td>
+      <td class="r">${r.stock_on_hand.toLocaleString()}</td><td class="r">${r.weeks_cover??'—'}</td>
+      <td><span class="badge ${cls[r.status]}">${r.status}</span></td></tr>`;
+  });
+  document.getElementById('alertHint').textContent=`${R.alerts} item(s) need attention`;
+})();
+</script>
+</body>
+</html>
